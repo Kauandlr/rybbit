@@ -1,24 +1,4 @@
 services:
-  caddy:
-    profiles: ["with-webserver"]
-    image: caddy:2.10.0
-    restart: unless-stopped
-    ports:
-      - "80:80"
-      - "443:443"
-      - "443:443/udp" # Needed for HTTP/3
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile # Mount Caddy config file
-      - caddy_data:/data # Mount persistent data volume for certs etc.
-      - caddy_config:/config # Mount persistent config volume
-    environment:
-      # Pass domain name for use in Caddyfile
-      # Email is configured via Caddyfile global options
-      - DOMAIN_NAME=${DOMAIN_NAME}
-    depends_on:
-      - backend
-      - client
-
   clickhouse:
     image: clickhouse/clickhouse-server:25.4.2
     volumes:
@@ -71,10 +51,6 @@ services:
       retries: 5
       start_period: 5s
     restart: unless-stopped
-    # Backs session tracking and the BullMQ queues. noeviction is required by
-    # BullMQ (evicting job keys corrupts queues); session keys carry a 30-minute
-    # TTL so memory stays bounded by active-user count. AOF (everysec) keeps
-    # queues durable across restarts.
     command:
       - redis-server
       - --requirepass
@@ -86,11 +62,8 @@ services:
       - --maxmemory-policy
       - noeviction
 
-   backend:
+  backend:
     image: ghcr.io/rybbit-io/rybbit-backend:${IMAGE_TAG:-latest}
-    build:
-      context: .
-      dockerfile: ./server/Dockerfile
     ports:
       - "${HOST_BACKEND_PORT:-127.0.0.1:3001:3001}"
     labels:
@@ -121,12 +94,9 @@ services:
       - BASE_URL=${BASE_URL}
       - DISABLE_SIGNUP=${DISABLE_SIGNUP}
       - DISABLE_TELEMETRY=${DISABLE_TELEMETRY}
-      - MAPBOX_TOKEN=${MAPBOX_TOKEN}
-      - CLUSTER_WORKERS=${CLUSTER_WORKERS:-4}
+      - CLUSTER_WORKERS=${CLUSTER_WORKERS:-2}
       - DEPLOYMENT=${DEPLOYMENT}
       - LITE_DASHBOARD=${LITE_DASHBOARD}
-      - OPENROUTER_API_KEY=${OPENROUTER_API_KEY}
-      - OPENROUTER_MODEL=${OPENROUTER_MODEL}
     depends_on:
       clickhouse:
         condition: service_healthy
@@ -144,13 +114,6 @@ services:
 
   client:
     image: ghcr.io/rybbit-io/rybbit-client:${IMAGE_TAG:-latest}
-    build:
-      context: .
-      dockerfile: ./client/Dockerfile
-      args:
-        NEXT_PUBLIC_BACKEND_URL: ${BASE_URL}
-        NEXT_PUBLIC_DISABLE_SIGNUP: ${DISABLE_SIGNUP}
-        NEXT_PUBLIC_LITE_DASHBOARD: ${LITE_DASHBOARD}
     ports:
       - "${HOST_CLIENT_PORT:-127.0.0.1:3002:3002}"
     environment:
@@ -167,8 +130,6 @@ volumes:
   clickhouse-data:
   postgres-data:
   redis-data:
-  caddy_data: # Persistent volume for Caddy's certificates and state
-  caddy_config: # Persistent volume for Caddy's configuration cache (optional but good practice)
 
 configs:
   clickhouse_network:
@@ -216,6 +177,6 @@ configs:
         </profiles>
       </clickhouse>
 
-  networks:
-    dokploy-network:
-      external: true
+networks:
+  dokploy-network:
+    external: true
