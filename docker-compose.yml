@@ -86,13 +86,24 @@ services:
       - --maxmemory-policy
       - noeviction
 
-  backend:
+   backend:
     image: ghcr.io/rybbit-io/rybbit-backend:${IMAGE_TAG:-latest}
     build:
       context: .
       dockerfile: ./server/Dockerfile
     ports:
       - "${HOST_BACKEND_PORT:-127.0.0.1:3001:3001}"
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=dokploy-network
+      - traefik.http.routers.rybbit-api.rule=Host(`analytics.vyra.app.br`) && PathPrefix(`/api`)
+      - traefik.http.routers.rybbit-api.entrypoints=websecure
+      - traefik.http.routers.rybbit-api.tls.certresolver=letsencrypt
+      - traefik.http.routers.rybbit-api.priority=100
+      - traefik.http.services.rybbit-api.loadbalancer.server.port=3001
+    networks:
+      - dokploy-network
+      - default
     environment:
       - NODE_ENV=production
       - CLICKHOUSE_HOST=http://clickhouse:8123
@@ -204,3 +215,7 @@ configs:
           </default>
         </profiles>
       </clickhouse>
+
+  networks:
+    dokploy-network:
+      external: true
